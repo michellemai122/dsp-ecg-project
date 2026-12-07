@@ -6,9 +6,11 @@ The main result is that baseline wander and powerline noise never break the hear
 
 ## Dataset
 
-We use the QT ECG dataset from MathWorks: [paste the download link here]. It has 105 patients with 2 channels each, so 210 files named ecg1.mat to ecg210.mat. Each file is about 15 minutes of ECG sampled at 250 Hz, with automatic labels for the P, QRS and T waves. The labels were made by an algorithm, not checked by a person.
+We use the QT ECG dataset from MathWorks, which is built from the PhysioNet QT Database. Download it here: https://www.mathworks.com/supportfiles/SPT/data/QTDatabaseECGData.zip. The original source is https://www.physionet.org/physiobank/database/qtdb/.
 
-The data is not in this repo, so you need to download it yourself and put the 210 .mat files in a folder called data/QTDataset/.
+It has 105 patients with 2 channels each, so 210 files named ecg1.mat to ecg210.mat. Each file is about 15 minutes of ECG sampled at 250 Hz, with automatic labels for the P, QRS and T waves. The labels were made by an algorithm, not checked by a person.
+
+The data is not in this repo, so you need to download it yourself, unzip it, and put the 210 .mat files in a folder called data/QTDataset/.
 
 ## Setup
 
