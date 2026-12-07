@@ -5,9 +5,10 @@ import pandas as pd
 
 
 def snr_db(clean: np.ndarray, x: np.ndarray) -> float:
-    """SNR of x against clean, in decibels."""
-    p_s = np.mean((clean - np.mean(clean)) ** 2)
-    p_e = np.mean((x - clean) ** 2)
+    """SNR of x against clean, in decibels, after removing both means."""
+    clean_c = clean - np.mean(clean)
+    p_s = np.mean(clean_c ** 2)
+    p_e = np.mean(((x - np.mean(x)) - clean_c) ** 2)
     return float(10.0 * np.log10(p_s / p_e))
 
 
