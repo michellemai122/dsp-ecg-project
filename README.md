@@ -10,7 +10,7 @@ We use the QT ECG dataset from MathWorks, which comes from the PhysioNet QT Data
 
 Put the ecg1.mat to ecg210.mat files in data/QTDataset/.
 
-The labels come inside the .mat files in a format Python can't read, so you have to turn them into csv files once using MATLAB. Run the export script (export_labels.m) and it will write data/labels/ecg1_labels.csv and so on. After that, src/data.py loads a record and its labels with load_record(i).
+The labels come inside the .mat files in a format Python can't read, so you have to turn them into csv files once using MATLAB. The export script is src/export_labels.m. Open MATLAB in the main project folder and type export_labels, and it will write data/labels/ecg1_labels.csv and so on. After that, src/data.py loads a record and its labels with load_record(i).
 
 ## Setup
 
