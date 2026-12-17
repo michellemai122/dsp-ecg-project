@@ -35,7 +35,7 @@ The three fig scripts make the figures in the figures folder. The check_ files i
 
 src has the code: noise.py, filters.py, detect.py, scoring.py, data.py, and experiment.py. data holds the dataset and labels (not included). results has summary.csv. figures has the pictures used in the report. report has the LaTeX paper. notebooks is for scratch work.
 
-## Team and roles
+## Team 
 
 Michelle H. Mai, Sunny Hu, Navkarn Singh Daroch, Miriam C. Trujillo.
 
