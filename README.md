@@ -47,4 +47,4 @@ Without noise the detector is off by about 0.5 BPM on average, and 1.2% of the 1
 
 See the reference list in the report.
 
-The report is in report/DSP_Final_Report.pdf
+The report is in [report/DSP_Final_Report.pdf](report/DSP_Final_Report.pdf)
