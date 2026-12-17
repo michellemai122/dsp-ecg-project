@@ -1,0 +1,287 @@
+\documentclass[conference]{IEEEtran}
+
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{cite}
+\usepackage{url}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+
+\graphicspath{{../figures/}}
+
+\begin{document}
+
+\title{Heart Rate Detection from Noisy ECG Signals:\\ Noise Resilience and FIR versus IIR Filtering}
+
+\author{
+\IEEEauthorblockN{Michelle H. Mai}
+\IEEEauthorblockA{Columbia University\\ mhm2197@columbia.edu}
+\and
+\IEEEauthorblockN{Sunny Hu}
+\IEEEauthorblockA{Columbia University\\ yh3553@columbia.edu}
+\and
+\IEEEauthorblockN{Navkarn Singh Daroch}
+\IEEEauthorblockA{Columbia University\\ nsd2153@columbia.edu}
+\and
+\IEEEauthorblockN{Miriam C. Trujillo}
+\IEEEauthorblockA{Columbia University\\ mct2187@columbia.edu}
+}
+
+\maketitle
+
+\begin{abstract}
+Heart rate is commonly obtained from the electrocardiogram (ECG) by detecting each QRS complex, the group of waves labeled Q, R, and S that appears as the ventricles of the heart are electrically activated, and noise can make this estimate unreliable. This paper examines how much noise a simple beat detector can tolerate and whether finite impulse response (FIR) and infinite impulse response (IIR) filtering improves the result. Synthetic baseline wander, 60 Hz powerline interference, and muscle noise were added to 21 recordings from a public ECG database at input signal-to-noise ratios (SNRs) from 10 decibels (dB) down to $-20$ dB. Each noisy recording was treated with a matching high-pass, notch, or low-pass filter, designed as both an FIR and an IIR filter and applied in causal and zero-phase form. Performance was measured by the SNR improvement and by the heart rate error in 10-second windows. Baseline wander and powerline interference did not affect the detector, since the failure rate stayed within 0.1 percentage points of the 1.2\% observed without noise. Muscle noise was the only type that degraded detection, with 5.3\% of windows failing at $-10$ dB and 53.0\% at $-20$ dB. The filters raised the SNR by as much as 45 dB, yet they left the heart rate error nearly unchanged. The causal IIR filters gave the lowest SNR improvement for baseline wander and muscle noise, and they reduced the SNR at high input levels because of their frequency-dependent group delay. A higher SNR therefore does not guarantee a better heart rate estimate, and the phase response of a filter matters whenever the shape of the waveform must be preserved.
+\end{abstract}
+
+\section{Introduction}
+The electrocardiogram (ECG) is a recording of the electrical activity of the heart, measured through electrodes placed on the skin. Each heartbeat appears in the recording as a sequence of waves: the P wave, produced as the atria are electrically activated (depolarized); the QRS complex, produced as the ventricles are depolarized; and the T wave, produced as the ventricles recover (repolarize) \cite{msd}.
+
+Unlike the other abbreviations in this paper, QRS does not stand for a phrase. The letters P through T are labels, assigned in alphabetical order, for the successive deflections of the beat, and Q, R, and S name the individual waves that make up the complex. The Q wave is the first downward deflection, the R wave is the first upward deflection, and the S wave is the downward deflection that follows the R wave \cite{msd}. Not every complex contains all three waves, because its shape depends on the lead, which is the electrode arrangement from which the heart is viewed. A lead may show only an R wave, for example, and a complex with no upward deflection at all is labeled QS. A complex may also contain extra waves, and a second upward spike after the S wave is labeled R$'$ (read as ``R prime''), which gives an RSR$'$ pattern \cite{msd}. The term QRS complex therefore refers to the whole group of deflections, whatever its exact shape.
+
+The QRS complex is usually the sharpest and largest part of the beat, which makes it the natural feature for locating individual beats, and heart rate is computed from the time between successive QRS complexes. Hospital monitors and wearable devices report this value continuously, and since clinical and personal decisions are made from it, the estimate must remain trustworthy even when the quality of the recording is poor.
+
+Recorded ECG signals are rarely clean, and three types of noise are especially common. Baseline wander is a slow drift caused by breathing and by movement of the patient, and its power lies below approximately 0.5 Hz. Powerline interference is coupled into the leads from the electrical mains and appears as a narrow component at 60 Hz. Muscle noise originates from the electrical activity of skeletal muscle near the electrodes, and it is broadband, with most of its power above approximately 20 Hz.
+
+This paper addresses two questions, which are how much noise a simple beat detector can tolerate before its heart rate estimate fails, and whether filtering the signal beforehand with a finite impulse response (FIR) or an infinite impulse response (IIR) filter improves that estimate. The analysis relies on FIR design by the window method, Butterworth IIR design, linear phase and group delay, the distinction between causal and zero-phase filtering, and spectral analysis of the noise.
+
+The remainder of the paper is organized as follows. Section~II describes the dataset. Section~III presents the noise models, the filters, the beat detector, and the scoring measures. Section~IV reports the results of the experiment. Section~V interprets those results and states the limitations of the study, and Section~VI concludes the paper.
+
+\section{Data}
+The recordings are taken from the QT ECG dataset distributed by MathWorks \cite{mathworks}, which is derived from the PhysioNet QT Database \cite{laguna,goldberger}. The database is named for the QT interval, the time from the onset of ventricular depolarization to the end of ventricular repolarization \cite{msd}, because it was built to evaluate algorithms that measure this and other waveform intervals \cite{laguna}. The dataset contains two-channel recordings from 105 patients, for a total of 210 recordings, each approximately 15 minutes long and sampled at 250 Hz. Every recording is accompanied by labels that mark the regions of the P wave, the QRS complex, and the T wave. These labels were produced by an automatic algorithm and were not verified by a clinician, so they are treated here as the reference while recognizing that they may contain errors of their own.
+
+A subset of 21 recordings was used, consisting of every tenth recording beginning with the first. The random number generator that produces the noise is seeded with the index of the recording, so that every run of the experiment produces exactly the same noisy signals and the results are repeatable.
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}[
+  node distance=0.6cm and 0.45cm,
+  box/.style={draw, rounded corners=2pt, minimum width=2.2cm,
+              minimum height=0.9cm, align=center, font=\footnotesize},
+  >={Stealth[length=2mm]}
+]
+\node[box] (ecg) {Clean ECG};
+\node[box, right=of ecg] (noise) {Add noise\\(type, SNR)};
+\node[box, right=of noise] (filt) {Filter\\(FIR or IIR)};
+\node[box, below=of filt] (det) {Beat\\detector};
+\node[box, left=of det] (bpm) {Heart rate\\(BPM)};
+\node[box, left=of bpm] (score) {Score};
+\node[box, below=of score] (truth) {True BPM\\from labels};
+\draw[->] (ecg) -- (noise);
+\draw[->] (noise) -- (filt);
+\draw[->] (filt) -- (det);
+\draw[->] (det) -- (bpm);
+\draw[->] (bpm) -- (score);
+\draw[->] (truth) -- (score);
+\end{tikzpicture}
+\caption{Processing chain from the clean ECG to the scored heart rate in beats per minute (BPM). The filter stage is bypassed in the unfiltered condition.}
+\label{fig:chain}
+\end{figure}
+
+\section{Methods}
+
+\subsection{System Overview}
+The complete processing chain is shown in Fig.~\ref{fig:chain}. A clean recording is first corrupted with one type of noise at a chosen signal-to-noise ratio (SNR), and the noisy signal is then either passed through an FIR or IIR filter or left unfiltered. The beat detector locates the QRS complexes in the resulting signal, the heart rate in beats per minute (BPM) is computed from the detected beats, and this estimate is finally scored against the true heart rate obtained from the QRS labels of the same recording.
+
+\subsection{Noise Models}
+Each noise type is generated synthetically so that its frequency content and its level can be controlled. Baseline wander is modeled as the sum of three sinusoids whose frequencies are drawn at random between 0.05 and 0.5 Hz, with random phases, and with amplitudes drawn between 0.5 and 1.5. Powerline interference is a single sinusoid at 60 Hz with a random phase. Muscle noise is white Gaussian noise passed through a fourth-order Butterworth high-pass filter with a cutoff of 20 Hz. Only one noise type is added at a time.
+
+The level of the noise is set through the SNR. With $P_s$ denoting the power of the clean signal and $P_n$ the power of the generated noise, both computed after removing the mean, the noise is multiplied by the factor
+\begin{equation}
+\alpha = \sqrt{\frac{P_s}{P_n \, 10^{\mathrm{SNR}/10}}}
+\label{eq:alpha}
+\end{equation}
+so that the ratio of signal power to noise power in the corrupted recording equals the chosen SNR in decibels. Input SNR values of 10, 5, 0, $-5$, $-10$, and $-20$ dB are used, where the negative values are included in order to find the level at which the detector begins to fail.
+
+\begin{table}[!t]
+\caption{Filter designs at a sampling rate of 250 Hz}
+\label{tab:filters}
+\centering
+\footnotesize
+\begin{tabular}{lccc}
+\hline
+ & Baseline & Powerline & Muscle \\
+\hline
+FIR response & High-pass & Bandstop & Low-pass \\
+FIR band edge & 0.5 Hz & 58 and 62 Hz & 30 Hz \\
+FIR transition $\Delta f$ & 1 Hz & 4 Hz & 10 Hz \\
+FIR length $N$ & 825 & 207 & 83 \\
+FIR delay & 1648 ms & 412 ms & 164 ms \\
+IIR design & Butterworth & Notch & Butterworth \\
+IIR parameters & Order 4 & $Q = 30$ & Order 4 \\
+\hline
+\end{tabular}
+\end{table}
+
+The power spectra of the three noise types, estimated with the Welch method, are shown in Fig.~\ref{fig:spectra}. The top panel confirms that the power of the baseline wander is concentrated below 0.5 Hz, the middle panel shows the powerline interference as a single sharp peak at 60 Hz, and the bottom panel shows that the muscle noise is strongly attenuated below 20 Hz and flat above it. The noise models therefore occupy the frequency ranges that were intended.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.6\textwidth]{noise_spectra.png}
+\caption{Power spectra of the three noise types at an SNR of 5 dB (Welch estimate, record 1). The frequency axis differs between panels.}
+\label{fig:spectra}
+\end{figure*}
+
+\subsection{Filters}
+Each noise type is paired with the filter suited to its frequency range, which gives a high-pass filter with a 0.5 Hz cutoff for baseline wander, a notch at 60 Hz for powerline interference, and a low-pass filter with a 30 Hz cutoff for muscle noise. Each of these is designed in two ways, as an FIR filter and as an IIR filter, for a total of six filters, and their parameters are listed in Table~\ref{tab:filters}.
+
+The FIR filters are designed by the window method with a Hamming window \cite{oppenheim}. The length $N$ follows from the desired transition width $\Delta f$ through the approximation $N \approx 3.3 f_s / \Delta f$, rounded up to an odd integer, where $f_s$ is the sampling rate. Since the impulse response is symmetric and of odd length, each FIR filter has exactly linear phase, and its group delay is the constant $(N-1)/2$ samples at every frequency. The IIR high-pass and low-pass filters are fourth-order Butterworth designs, and the IIR notch is a second-order section with a quality factor $Q$ of 30, which corresponds to a 3-dB bandwidth of 2 Hz.
+
+Every filter is applied in two modes. In the causal mode, each output sample depends only on present and past input samples, as it would in a monitor operating in real time. In the zero-phase mode, the signal is filtered once forward and once backward, which cancels the phase response entirely but requires future samples, and which also applies the magnitude response twice. For the causal FIR filters, the output is shifted back by $(N-1)/2$ samples, which is possible because the delay is a known constant, and which in practice corresponds to accepting a fixed latency of that length. The delay of an IIR filter differs from one frequency to another, so no single shift can remove it, and the causal IIR output is therefore left as it is.
+
+The magnitude responses and group delays of the six filters are shown in Fig.~\ref{fig:filters}. The top row shows how strongly each filter attenuates each frequency, and the bottom row shows the group delay, which is the time by which each frequency component is delayed at the output. The group delay of every FIR filter is flat, at the values given in Table~\ref{tab:filters}, so all frequency components of a heartbeat are delayed equally and the beat keeps its shape. The group delay of the IIR filters varies with frequency and peaks near the cutoff, where it exceeds one second for the high-pass filter and reaches approximately 22 ms for the low-pass filter, so the components of a heartbeat arrive at different times and its shape is distorted. The gaps in the curves mark frequencies at which the output of the filter is nearly zero and the group delay has no practical meaning. This contrast between constant and frequency-dependent group delay is the central difference between the two filter families in this study.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.8\textwidth]{filter_responses.png}
+\caption{Magnitude response (top) and group delay (bottom) of the FIR and IIR filters for each noise type.}
+\label{fig:filters}
+\end{figure*}
+
+\subsection{Beat Detection and Heart Rate}
+The beat detector is a simplified version of the algorithm of Pan and Tompkins \cite{pantompkins}, and its stages are shown in Fig.~\ref{fig:detector}. The signal is first passed through a second-order Butterworth band-pass filter from 5 to 15 Hz, which is the range that contains most of the energy of the QRS complex. The first difference of the filtered signal is then taken in order to emphasize the steep slopes of the QRS complex, and the result is squared so that all values are positive and large slopes are emphasized further. Since squaring removes the sign of the slopes, the detector responds to a QRS complex regardless of its polarity, so it can locate beats whether a given lead shows an RS, a QS, or an RSR$'$ pattern. A moving average of 0.15 s smooths the squared signal into a single pulse for each beat. Finally, the peaks of the smoothed signal are selected, subject to the requirements that they exceed 0.3 times its 99th percentile and that they are separated by at least 0.3 s.
+
+The heart rate, in BPM, is computed as 60 divided by the median interval, in seconds, between successive detected beats. The true heart rate is computed by the same rule from the centers of the labeled QRS regions, so that the estimate and the reference are obtained in the same manner and the comparison between them is fair.
+
+\begin{figure*}[!t]
+\centering
+\begin{tikzpicture}[
+  node distance=0.5cm,
+  box/.style={draw, rounded corners=2pt, minimum width=2.1cm,
+              minimum height=0.9cm, align=center, font=\footnotesize},
+  >={Stealth[length=2mm]}
+]
+\node (in) {ECG};
+\node[box, right=of in] (bp) {Band-pass\\5 to 15 Hz};
+\node[box, right=of bp] (diff) {First\\difference};
+\node[box, right=of diff] (sq) {Square};
+\node[box, right=of sq] (ma) {Moving avg.\\0.15 s};
+\node[box, right=of ma] (pk) {Peak\\selection};
+\node[right=of pk, align=center] (out) {Beat\\times};
+\draw[->] (in) -- (bp);
+\draw[->] (bp) -- (diff);
+\draw[->] (diff) -- (sq);
+\draw[->] (sq) -- (ma);
+\draw[->] (ma) -- (pk);
+\draw[->] (pk) -- (out);
+\end{tikzpicture}
+\caption{Stages of the beat detector.}
+\label{fig:detector}
+\end{figure*}
+
+\subsection{Scoring}
+Three measures are used. The first is the SNR improvement, which is the SNR at the output of the filter minus the SNR at its input, in decibels. The SNR of a signal $y$ with respect to the clean signal $x$ is
+\begin{equation}
+\mathrm{SNR}(y) = 10 \log_{10} \frac{\sum_k \tilde{x}[k]^2}{\sum_k \left(\tilde{y}[k] - \tilde{x}[k]\right)^2}
+\label{eq:snr}
+\end{equation}
+where $\tilde{x}$ and $\tilde{y}$ denote the two signals after their means have been removed. Since the comparison is made sample by sample, any distortion or delay that the filter introduces into the ECG itself is counted as error in the same way as residual noise.
+
+The second measure is the heart rate error, which is the absolute difference in BPM between the estimated and true heart rates within each 10-second window. The third is the failure rate, which is the fraction of windows in which the error exceeds 5 BPM or in which the detector finds fewer than two beats and no estimate can be made. Windows are used because a real monitor reports a new heart rate every few seconds instead of a single value for an entire recording, and because each recording then contributes approximately 90 windows, for a total of 1878 across the 21 recordings.
+
+\section{Results}
+On the clean recordings, the mean heart rate error over the 1878 windows is 0.50 BPM, the median error is 0.17 BPM, and 1.2\% of the windows fail. This failure rate, which is present without any added noise, serves as the baseline against which the noisy conditions are compared.
+
+The failure rate and the SNR improvement for every noise type, filter, and input SNR are shown in Fig.~\ref{fig:results}, and the SNR improvements are listed in Table~\ref{tab:snr}. Three main findings follow from the top row of the figure. First, baseline wander and powerline interference never degrade the detector, since the failure rate remains between 1.2\% and 1.3\% at every input SNR and in every condition, including the unfiltered one at $-20$ dB, where the noise power is 100 times the signal power. Second, muscle noise is the only type that degrades the detector. As shown in Table~\ref{tab:fail}, it has no effect on the failure rate down to $-5$ dB, but 5.3\% of the unfiltered windows fail at $-10$ dB, and 53.0\% fail at $-20$ dB, where the mean error reaches 20.0 BPM. Third, the filters raise the SNR considerably but have little effect on the heart rate. For muscle noise, the low-pass filters other than the causal IIR design improve the SNR by 7.7 to 11.6 dB, yet at $-20$ dB the failure rate decreases only from 53.0\% to between 48.8\% and 52.3\%, and at $-10$ dB it is unchanged to within 0.1 percentage points.
+
+\begin{table}[!t]
+\caption{Mean SNR improvement in dB}
+\label{tab:snr}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{llrrrrrr}
+\hline
+ & & \multicolumn{6}{c}{Input SNR (dB)} \\
+Noise & Filter & $-20$ & $-10$ & $-5$ & 0 & 5 & 10 \\
+\hline
+Baseline & FIR, causal & 14.3 & 12.9 & 11.4 & 9.4 & 6.4 & 2.7 \\
+ & IIR, causal & 13.1 & 9.9 & 7.3 & 3.9 & $-0.3$ & $-4.9$ \\
+ & FIR, zero-phase & 22.6 & 18.7 & 15.8 & 12.2 & 8.0 & 3.3 \\
+ & IIR, zero-phase & 20.1 & 16.4 & 14.0 & 11.0 & 7.3 & 3.1 \\
+\hline
+Powerline & FIR, causal & 43.3 & 39.7 & 36.2 & 32.0 & 27.3 & 22.4 \\
+ & IIR, causal & 40.4 & 39.4 & 37.9 & 35.5 & 32.0 & 27.6 \\
+ & FIR, zero-phase & 43.8 & 42.1 & 40.2 & 37.4 & 33.7 & 29.3 \\
+ & IIR, zero-phase & 45.3 & 44.2 & 42.7 & 40.4 & 37.3 & 33.3 \\
+\hline
+Muscle & FIR, causal & 10.8 & 10.8 & 10.7 & 10.3 & 9.5 & 7.8 \\
+ & IIR, causal & 9.8 & 8.2 & 5.9 & 2.4 & $-1.9$ & $-6.6$ \\
+ & FIR, zero-phase & 11.3 & 11.3 & 11.1 & 10.7 & 9.6 & 7.7 \\
+ & IIR, zero-phase & 11.6 & 11.5 & 11.4 & 11.0 & 10.2 & 8.4 \\
+\hline
+\end{tabular}
+\end{table}
+
+The bottom row of Fig.~\ref{fig:results} allows the filters to be compared with one another. Zero-phase filtering gives a higher SNR improvement than causal filtering in every case except the FIR low-pass filter at 10 dB, where the two differ by less than 0.1 dB. Among the causal filters, the FIR design outperforms the IIR design at every input SNR for baseline wander and for muscle noise. Powerline interference is the exception, since the causal IIR notch outperforms the causal FIR filter at input SNR values of $-5$ dB and above, for example 27.6 dB against 22.4 dB at an input SNR of 10 dB. The causal IIR filter can also lower the SNR instead of raising it, with improvements of $-0.3$ and $-4.9$ dB for baseline wander and $-1.9$ and $-6.6$ dB for muscle noise at input SNR values of 5 and 10 dB. For every filter, the SNR improvement becomes smaller as the input SNR becomes larger.
+
+\begin{table}[!t]
+\caption{Failure rate in percent for muscle noise}
+\label{tab:fail}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lrrrrrr}
+\hline
+ & \multicolumn{6}{c}{Input SNR (dB)} \\
+Filter & $-20$ & $-10$ & $-5$ & 0 & 5 & 10 \\
+\hline
+None & 53.0 & 5.3 & 1.2 & 1.2 & 1.2 & 1.2 \\
+FIR, causal & 52.3 & 5.3 & 1.1 & 1.2 & 1.2 & 1.3 \\
+IIR, causal & 50.5 & 5.4 & 1.2 & 1.1 & 1.2 & 1.4 \\
+FIR, zero-phase & 51.8 & 5.3 & 1.1 & 1.2 & 1.1 & 1.3 \\
+IIR, zero-phase & 48.8 & 5.2 & 1.1 & 1.2 & 1.2 & 1.3 \\
+\hline
+\end{tabular}
+\end{table}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.8\textwidth]{experiment_results.png}
+\caption{Percentage of 10-second windows with a heart rate error above 5 BPM (top) and SNR improvement (bottom) against input SNR, for each noise type and filter.}
+\label{fig:results}
+\end{figure*}
+
+A single example of this behavior is shown in Fig.~\ref{fig:example}, which contains five seconds of record 1 with muscle noise at 0 dB. After the causal FIR low-pass filter the SNR is 9.1 dB, whereas after the causal IIR low-pass filter it is $-0.9$ dB, which is lower than that of the unfiltered signal. In the bottom panel, the filtered QRS complexes lie slightly to the right of the clean ones, which is the delay of the IIR filter made visible. This figure presents one recording at one setting and is intended only as an illustration, while the averages over all recordings are those given in Table~\ref{tab:snr}.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{before_after_example.png}
+\caption{Five seconds of record 1 with muscle noise at 0 dB, before filtering and after each causal low-pass filter. The clean ECG is shown in gray.}
+\label{fig:example}
+\end{figure}
+
+\section{Discussion}
+Baseline wander and powerline interference do not affect the detector because its first stage is already a band-pass filter from 5 to 15 Hz. Baseline wander lies below 0.5 Hz and powerline interference lies at 60 Hz, so both fall well outside this band and are removed before the beats are located, whether or not a separate filter has been applied beforehand. Muscle noise behaves differently because it is broadband. Although it was generated with a 20 Hz high-pass filter, the attenuation below that cutoff is gradual, the band-pass filter of the detector is only of second order, and the first-difference stage emphasizes higher frequencies, so part of the noise reaches the peak selection stage together with the QRS complex. The 30 Hz low-pass filter removes only the noise above 30 Hz, which the detector would largely have rejected in any case, and this explains why the SNR rises by approximately 10 dB while the failure rate hardly changes. A lower cutoff would remove more of the noise, but it would also begin to remove the QRS complex itself, making it wider and smaller, so the choice of cutoff is a compromise between suppressing noise and preserving the feature that is being detected.
+
+The poor SNR of the causal IIR filters is a consequence of their group delay. Since the SNR in (\ref{eq:snr}) compares the output with the clean signal sample by sample, a QRS complex that is shifted or reshaped by a frequency-dependent delay is counted as error. This error is determined by the filter and the ECG alone and does not shrink when the noise does, so at high input SNR it exceeds the noise that the filter removes and the improvement becomes negative. The notch filter is the exception because its delay is confined to a narrow band around 60 Hz, where the ECG has little energy, and because its 2 Hz bandwidth removes less of the ECG than the wider stopband of the FIR design. The same delay has almost no effect on the heart rate, since the heart rate depends on the intervals between beats and not on the time at which each beat appears. The phase response is therefore of greater concern for measurements that rely on the shape of the waveform than for the heart rate.
+
+The advantage of zero-phase filtering has a different origin for the two families. For the IIR filters it comes mainly from the cancellation of the phase response. For the FIR filters the causal output has already been corrected for its constant delay, so the additional improvement comes from the magnitude response being applied twice. This effect is largest for baseline wander, because the noise between 0.05 and 0.5 Hz lies inside the transition band of the high-pass filter, where a single pass attenuates it only partially.
+
+Several limitations should be stated. The QRS labels were generated automatically, so part of the 1.2\% failure rate on clean recordings may reflect errors in the reference and not in the detector. Only 21 of the 210 recordings were used, only one detector was tested, and the noise was synthetic and added one type at a time. In addition, each recording was filtered as a whole, the detection threshold was computed from the entire recording, and the band-pass filter inside the detector was itself applied in zero-phase form, none of which is possible in a monitor operating in real time. The causal FIR results also assume that the latency of the filter, which is 1.65 s for the high-pass design, is acceptable. Future work could repeat the experiment with recorded noise and with several noise types present at once, and could evaluate methods that separate muscle noise from the QRS complex when the two overlap in frequency, which a fixed linear filter cannot do.
+
+\section{Conclusion}
+A simple beat detector was found to be unaffected by baseline wander and powerline interference at input SNR values as low as $-20$ dB, because its own band-pass stage removes both. Muscle noise was the only type that degraded the heart rate estimate, with failures beginning at $-10$ dB and reaching approximately half of all windows at $-20$ dB. FIR and IIR filtering improved the SNR substantially but did not meaningfully improve the heart rate estimate, since the noise that harms the detector occupies the same frequencies as the QRS complex. Among the causal filters, the linear-phase FIR designs preserved the waveform better than the IIR designs for baseline wander and muscle noise, whereas the narrow IIR notch performed better for powerline interference.
+
+\begin{thebibliography}{1}
+
+\bibitem{msd}
+T. Cascino and M. J. Shea, ``Electrocardiography,'' \emph{MSD Manual Professional Version}. Rahway, NJ, USA: Merck \& Co., Inc., 2026. [Online]. Available: \url{https://www.msdmanuals.com/professional/cardiovascular-disorders/cardiovascular-tests-and-procedures/electrocardiography}
+
+\bibitem{mathworks}
+The MathWorks, Inc., ``Data sets for signal processing,'' Signal Processing Toolbox documentation. [Online]. Available: \url{https://www.mathworks.com/help/signal/ug/data-sets-for-signal-processing.html}
+
+\bibitem{laguna}
+P. Laguna, R. G. Mark, A. L. Goldberger, and G. B. Moody, ``A database for evaluation of algorithms for measurement of QT and other waveform intervals in the ECG,'' in \emph{Proc. Computers in Cardiology}, vol. 24, 1997, pp. 673--676.
+
+\bibitem{goldberger}
+A. L. Goldberger \emph{et al.}, ``PhysioBank, PhysioToolkit, and PhysioNet: Components of a new research resource for complex physiologic signals,'' \emph{Circulation}, vol. 101, no. 23, pp. e215--e220, 2000.
+
+\bibitem{pantompkins}
+J. Pan and W. J. Tompkins, ``A real-time QRS detection algorithm,'' \emph{IEEE Trans. Biomed. Eng.}, vol. BME-32, no. 3, pp. 230--236, Mar. 1985.
+
+\bibitem{oppenheim}
+A. V. Oppenheim and R. W. Schafer, \emph{Discrete-Time Signal Processing}, 3rd ed. Upper Saddle River, NJ, USA: Pearson, 2010.
+
+\end{thebibliography}
+
+\end{document}
